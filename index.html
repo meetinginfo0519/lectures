@@ -556,10 +556,20 @@ html.fslock,html.fslock body{background:#000}
   aud.addEventListener('play', () => { touched = true; paintPlay(); syncVideo(true); kickUI(); });
   aud.addEventListener('pause', () => { paintPlay(); syncVideo(false); if (curKey && aud.dataset.ready === '1') { saveProgress(true); renderList(); } showUI(true); });
   aud.addEventListener('seeked', () => syncVideo(true));
-  aud.addEventListener('ended', () => {
+  // 章の終わり：iPhoneでは「終わった」合図が来ないことがあるので、残り0.3秒でも次へ進める
+  let endedKey = null;
+  function onEnd(){
+    if (!curKey || endedKey === curKey || aud.dataset.ready !== '1' || aud.dataset.key !== curKey) return;
+    endedKey = curKey;
     aud.dataset.ready = '0'; done[curKey] = true; pos[curKey] = 0; posAt[curKey] = Date.now(); saveProgress(true);
     if (autoNext && neighbor(curKey, 1)) step(1); else { renderList(); paintPlay(); showUI(true); }
+  }
+  aud.addEventListener('ended', onEnd);
+  aud.addEventListener('timeupdate', () => {
+    if (endedKey === curKey && aud.currentTime < 2) endedKey = null;
+    if (autoNext && aud.dataset.ready === '1' && !aud.paused && isFinite(aud.duration) && aud.duration > 5 && aud.currentTime >= aud.duration - 0.3) onEnd();
   });
+  aud.addEventListener('playing', () => { if (aud.currentTime < 2) endedKey = null; });
   aud.addEventListener('waiting', () => { if (aud.dataset.ready === '1') spinner(true); });
   aud.addEventListener('playing', () => spinner(false));
   aud.addEventListener('error', () => {
@@ -691,7 +701,8 @@ html.fslock,html.fslock body{background:#000}
       sh.innerHTML = '<div class="grab"></div>' +
         '<button class="srow" id="sRate">' + ICON.rate + '再生速度<span class="v">' + (rate === 1 ? '標準' : rateText(rate)) + '</span></button>' +
         '<button class="srow" id="sAudio">' + ICON.audio + '音声のみ<span class="v">' + (mode === 'audio' ? 'オン' : 'オフ') + '</span></button>' +
-        '<button class="srow" id="sAuto">' + ICON.auto + '自動再生<span class="v">' + (autoNext ? 'オン' : 'オフ') + '</span></button>';
+        '<button class="srow" id="sAuto">' + ICON.auto + '自動再生<span class="v">' + (autoNext ? 'オン' : 'オフ') + '</span></button>' +
+        '<div style="padding:8px 16px;font-size:12px;opacity:.5">アプリの版：12/26 v2</div>';
       sh.querySelector('#sRate').onclick = () => openSheet('rate');
       sh.querySelector('#sAudio').onclick = () => { setMode(mode === 'audio' ? 'video' : 'audio'); openSheet(); };
       sh.querySelector('#sAuto').onclick = () => { setAuto(!autoNext); openSheet(); };
