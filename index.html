@@ -340,7 +340,8 @@ html.fslock,html.fslock body{background:#000}
         for (;;) { const {done: d, value} = await rd.read(); if (d) break; parts.push(value); got += value.length; if (total) pr.progress = got / total; }
       } else parts.push(new Uint8Array(await r.arrayBuffer()));
       pr.progress = 1;
-      return URL.createObjectURL(new Blob(parts, {type: asrc.endsWith('.mp3') ? 'audio/mpeg' : 'audio/mp4'}));
+      pr.url = URL.createObjectURL(new Blob(parts, {type: asrc.endsWith('.mp3') ? 'audio/mpeg' : 'audio/mp4'}));
+      return pr.url;
     })();
     pr.progress = 0;
     pr.catch(() => audioCache.delete(asrc));
@@ -372,6 +373,28 @@ html.fslock,html.fslock body{background:#000}
     aud.dataset.key = k; aud.dataset.ready = '0';
     if (mode === 'video') { if (vid.getAttribute('src') !== c.src) vid.src = c.src; }
     else if (vid.getAttribute('src')) { vid.pause(); vid.removeAttribute('src'); vid.load(); }
+    // 連続再生・画面オフ中：待たずにその場で次の音声に差し替えて鳴らす（間が空くとiPhoneが再生を止めるため）
+    const pre = audioCache.get(asrc);
+    const direct = (pre && pre.url) || (autoplay && document.hidden ? asrc : null);
+    if (direct) {
+      spinner(false); say('');
+      const go = () => {
+        aud.removeEventListener('loadedmetadata', go);
+        if (seq !== loadSeq) return;
+        if (start > 0) { try { aud.currentTime = start; } catch(e){} }
+        aud.dataset.ready = '1'; aud.playbackRate = rate; aud.muted = false;
+        if (autoplay) { if (aud.paused) aud.play().catch(playErr); } else aud.pause();
+        syncVideo(true); updateTime(); paintPlay();
+        const n = neighbor(k, 1); if (n) fetchAudio(n.asrc || n.src).catch(()=>{});
+      };
+      if (aud.getAttribute('src') === direct && aud.readyState >= 1) go();
+      else {
+        aud.addEventListener('loadedmetadata', go); aud.src = direct;
+        if (autoplay) { aud.muted = false; aud.playbackRate = rate; aud.play().catch(()=>{}); }
+      }
+      renderList(); updateTime(); paintPlay(); scrollListToCurrent();
+      return;
+    }
     if (autoplay && aud.paused && aud.getAttribute('src')) {
       // 画面を触った直後のうちに再生の許可を得ておく（読み込み後に自動で鳴らせるように）
       aud.muted = true; aud.play().then(() => { if (aud.dataset.ready !== '1') aud.pause(); aud.muted = false; }).catch(() => { aud.muted = false; });
